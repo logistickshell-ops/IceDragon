@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ice-dragon-weather
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /manifest.webmanifest
+        name: Content-Type
+        value: application/manifest+json; charset=utf-8
+      - path: /icons/*
+        name: Cache-Control
+        value: public, max-age=604800
+      - path: /og-image.jpg
+        name: Cache-Control
+        value: public, max-age=604800

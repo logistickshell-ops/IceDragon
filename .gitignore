@@ -1,0 +1,14 @@
+# dependencies
+node_modules/
+
+# build output (Render collects it from the build step)
+dist/
+
+# local env & editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# logs
+npm-debug.log*
