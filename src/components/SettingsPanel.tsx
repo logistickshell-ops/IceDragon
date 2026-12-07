@@ -17,6 +17,7 @@ interface Props {
   };
   onToggle: (key: GearCategory | "accessories" | "fx", value: boolean) => void;
   onClose: () => void;
+  onProfile?: () => void;
 }
 
 function ToggleRow({
@@ -37,6 +38,7 @@ function ToggleRow({
       <input
         type="checkbox"
         className="gear-check"
+        aria-label={label}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -64,6 +66,7 @@ export default function SettingsPanel({
   install,
   onToggle,
   onClose,
+  onProfile,
 }: Props) {
   const masterOn = settings.accessories;
   const catsAll = allCategoriesOn(settings);
@@ -127,6 +130,11 @@ export default function SettingsPanel({
         </div>
 
         <div className="gear-divider" />
+
+        {onProfile && <div className="panel-section">
+          <button className="profile-text-link" type="button" onClick={onProfile}>Гардероб и достижения дракона</button>
+          <p className="install-note">Очки и тучка-питомец открываются за достижения. Эти переключатели управляют только видимостью предметов, а не их получением.</p>
+        </div>}
 
         <div className="panel-section">
           <p className="panel-title">Приложение и виджет</p>

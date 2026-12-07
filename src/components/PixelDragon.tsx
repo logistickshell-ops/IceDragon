@@ -7,6 +7,9 @@ import {
 import ExtraDragonGear from "./DragonGearPlus";
 import { DEFAULT_GEAR, type GearSettings } from "../data/settings";
 import { WINDY_KMH } from "../data/weather";
+import type { Equipment } from "../data/journey";
+import RewardGear from "./RewardGear";
+import AdventureTarget from "./AdventureTarget";
 
 interface Props {
   mood: DragonMood;
@@ -18,6 +21,9 @@ interface Props {
   burstKey?: number;
   showCompanions?: boolean;
   gear?: GearSettings;
+  equipment?: Equipment;
+  catchCloud?: () => void;
+  demo?: boolean;
   onClick?: () => void;
   size?: number;
 }
@@ -43,6 +49,9 @@ export default function PixelDragon({
   burstKey = 0,
   showCompanions = true,
   gear = DEFAULT_GEAR,
+  equipment = {},
+  catchCloud,
+  demo = false,
   onClick,
   size,
 }: Props) {
@@ -53,15 +62,17 @@ export default function PixelDragon({
       className={`dragon-stage mood-${mood} wx-${weather} ${isDay ? "is-day" : "is-night"} ${
         wind >= WINDY_KMH ? "is-windy" : ""
       }`}
-      onClick={onClick}
       style={size ? { width: size } : undefined}
-      role={onClick ? "button" : undefined}
-      aria-label="Ледяной дракон"
+      data-umbrella-skin={equipment.umbrella}
+      data-scarf-skin={equipment.scarf}
+      data-lantern-skin={equipment.lantern}
+      data-hat-skin={equipment.hat}
+      data-wind-skin={equipment.wind}
     >
       <div className="floor-shadow" />
-      <div className="dragon-glow" />
+      {gear.accessories && gear.dragonFx && <div className="dragon-glow" />}
 
-      {SPARKLES.map((s, i) => (
+      {gear.accessories && gear.dragonFx && SPARKLES.map((s, i) => (
         <span
           key={i}
           className="sparkle"
@@ -84,6 +95,7 @@ export default function PixelDragon({
           temp={temp}
           wind={wind}
           burstKey={burstKey}
+          gear={gear}
         />
       )}
 
@@ -103,6 +115,7 @@ export default function PixelDragon({
           wind={wind}
           bouncing={bouncing}
           gear={gear}
+          equipment={equipment}
         />
         <ExtraDragonGear
           mood={mood}
@@ -112,9 +125,12 @@ export default function PixelDragon({
           wind={wind}
           bouncing={bouncing}
           gear={gear}
+          equipment={equipment}
         />
 
-        {rain && (
+        <RewardGear equipment={equipment} gear={gear} weather={{ kind: weather, temp, isDay }} />
+
+        {gear.accessories && gear.dragonFx && rain && (
           <div className="dragon-drips" aria-hidden>
             <span style={{ left: "16%", animationDelay: "0s" }} />
             <span style={{ left: "66%", animationDelay: "0.5s" }} />
@@ -122,6 +138,8 @@ export default function PixelDragon({
           </div>
         )}
       </div>
+      {onClick && <button type="button" className="dragon-touch" onClick={onClick} aria-label="Погладить дракона" title="Погладь меня" data-snap-hide="" />}
+      {catchCloud && gear.accessories && gear.companions && <AdventureTarget onCatch={catchCloud} demo={demo} />}
     </div>
   );
 }

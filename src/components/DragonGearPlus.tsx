@@ -1,6 +1,7 @@
 import type { DragonPropsInput } from "./DragonProps";
 import { DEFAULT_GEAR, gearOn } from "../data/settings";
 import { WINDY_KMH } from "../data/weather";
+import { crownVisible } from "../data/journey";
 
 /* Second wardrobe layer — stacks on top of base props.
    Positions are tuned to the 720x594 sprite (same % grid as base). */
@@ -11,25 +12,24 @@ export default function ExtraDragonGear({
   temp,
   wind,
   gear = DEFAULT_GEAR,
+  equipment = {},
 }: DragonPropsInput) {
   const isRain = weather === "rain";
   const isDrizzle = weather === "drizzle";
   const isStorm = weather === "storm";
   const isSnow = weather === "snow" || temp <= -4;
-  const isHot = mood === "hot" || (isDay && weather === "clear" && temp >= 26);
+  const isHot = isDay && (mood === "hot" || (weather === "clear" && temp >= 26));
   // umbrella takes the head slot in rain/storm; head hats only fill in without it
   const umbrellaShown = gearOn(gear, "umbrella") && (isRain || isDrizzle || isStorm);
-  const isClearDay = weather === "clear" && isDay && !isSnow;
+  const isClearDay = weather === "clear" && isDay && temp > 5 && !isSnow;
   const isSleepyNight = !isDay && (mood === "sleepy" || weather === "clear");
   const isFog = weather === "fog";
   const isWindy = wind >= WINDY_KMH && !isSnow && !isStorm;
-  const isCalmCloudy =
-    weather === "cloudy" && isDay && wind < WINDY_KMH && temp > 4 && !isSnow;
 
   const showRainHat = gearOn(gear, "rainKit") && isRain && !isStorm && !umbrellaShown;
   const showFrogHat = gearOn(gear, "rainKit") && isDrizzle && !isStorm && !umbrellaShown;
   const showSnowScarf = gearOn(gear, "snowKit") && isSnow && !isStorm;
-  const showStrawHat = gearOn(gear, "hats") && (isClearDay || isHot) && !isStorm;
+  const showStrawHat = gearOn(gear, "hats") && (isClearDay || isHot) && !isStorm && !crownVisible(equipment, { kind: weather, temp, isDay });
   const showNightcap =
     gearOn(gear, "nightKit") && isSleepyNight && !isStorm && !isSnow;
   const showTeddy = gearOn(gear, "nightKit") && isSleepyNight;
@@ -38,7 +38,7 @@ export default function ExtraDragonGear({
   const showWindScarf = gearOn(gear, "held") && isWindy;
   const showFan = gearOn(gear, "held") && isHot;
   const showMelon = gearOn(gear, "held") && isHot;
-  const showCloudPet = gearOn(gear, "held") && isCalmCloudy;
+  const showCloudPet = gearOn(gear, "companions") && equipment.companion === "cloud-pet" && (isClearDay || weather === "cloudy" && isDay && !isSnow);
 
   return (
     <>

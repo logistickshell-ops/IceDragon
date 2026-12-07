@@ -1,6 +1,6 @@
 /* Ice Dragon Weather — service worker.
    App shell: stale-while-revalidate. Weather API (Open-Meteo) is never intercepted. */
-const CACHE = "ice-dragon-v1";
+const CACHE = "ice-dragon-v2-journey";
 const SHELL = [
   "./",
   "./manifest.webmanifest",
@@ -22,7 +22,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ice-dragon-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

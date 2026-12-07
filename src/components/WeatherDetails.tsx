@@ -75,21 +75,7 @@ function Tile({
   );
 }
 
-/** One short piece of advice based on the most important condition right now. */
-function tipFor(w: WeatherSnapshot, isDay: boolean): { text: string; color: string } {
-  if (isDay && w.uvMax >= 6) return { text: "☀️ УФ высокий — крем и кепка", color: "#ffa94d" };
-  if ((w.popNow ?? 0) >= 60 || w.precipitation >= 0.5)
-    return { text: "☂️ Возьми зонт — скоро мокро", color: "#4cc9f0" };
-  if (w.gusts >= 40) return { text: "💨 Сильные порывы — держи шапку", color: "#5ce1ff" };
-  if (w.temp <= -10) return { text: "🧣 Сильный мороз — одевайся тепло", color: "#9be7ff" };
-  if (w.temp >= 30) return { text: "🥤 Жарко — пей больше воды", color: "#ff8a5c" };
-  if (Number.isFinite(w.visibility) && w.visibility < 1)
-    return { text: "🌫️ Видимость плохая — будь внимательней", color: "#b8c2cc" };
-  return { text: "✨ Спокойная погода — хорошего дня", color: "#7ef9a8" };
-}
-
 export default function WeatherDetails({ weather: w, isDay }: Props) {
-  const tip = tipFor(w, isDay);
   const vis = Number.isFinite(w.visibility) ? `${w.visibility.toFixed(w.visibility < 10 ? 1 : 0)} км` : "—";
   const dew = Number.isFinite(w.dewPoint) ? `${Math.round(w.dewPoint)}°` : "—";
   const humidLabel = w.humidity >= 80 ? "высокая" : w.humidity >= 50 ? "комфортная" : "низкая";
@@ -166,10 +152,6 @@ export default function WeatherDetails({ weather: w, isDay }: Props) {
           sub={`закат ${hhmm(w.sunset)}`}
           color={C.sun}
         />
-      </div>
-
-      <div className="tip-bar" style={{ ["--accent" as string]: tip.color } as CSSProperties}>
-        {tip.text}
       </div>
 
       <p className="section-label">Почасовой прогноз</p>

@@ -22,5 +22,8 @@ jobs:
       - name: Type-check
         run: npx tsc --noEmit
 
+      - name: Test achievements and advice
+        run: node --test tests/journey.test.mjs
+
       - name: Build
         run: npm run build

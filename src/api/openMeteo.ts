@@ -44,7 +44,7 @@ export async function reverseCity(lat: number, lon: number): Promise<City> {
   return { name: "Моё место", lat, lon };
 }
 
-export async function fetchWeather(lat: number, lon: number): Promise<WeatherSnapshot> {
+export async function fetchWeather(lat: number, lon: number, signal?: AbortSignal): Promise<WeatherSnapshot> {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
@@ -82,7 +82,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherSna
     forecast_days: "3",
   });
 
-  const res = await fetch(`${FORECAST}?${params.toString()}`);
+  const res = await fetch(`${FORECAST}?${params.toString()}`, { signal });
   if (!res.ok) throw new Error("weather failed");
   const data = await res.json();
 
@@ -100,7 +100,6 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherSna
   const at = <T,>(arr: T[] | undefined, fallback: T): T =>
     (arr && arr[nowIdx] !== undefined ? arr[nowIdx] : fallback) as T;
 
-  const now = Date.now();
   const hourly = hT
     .map((t: string, i: number) => ({
       time: t,
@@ -108,8 +107,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherSna
       code: data.hourly.weather_code[i] as number,
       pop: data.hourly.precipitation_probability?.[i] ?? null,
     }))
-    .filter((h: { time: string }) => new Date(h.time).getTime() >= now - 30 * 60 * 1000)
-    .slice(0, 8);
+    .slice(nowIdx, nowIdx + 8);
 
   const daily = (data.daily?.time ?? []).map((date: string, i: number) => ({
     date,

@@ -1,6 +1,7 @@
 import type { DragonMood, WeatherKind } from "../types";
 import { DEFAULT_GEAR, gearOn, type GearSettings } from "../data/settings";
 import { WINDY_KMH } from "../data/weather";
+import type { Equipment } from "../data/journey";
 
 export interface DragonPropsInput {
   mood: DragonMood;
@@ -11,6 +12,7 @@ export interface DragonPropsInput {
   bouncing?: boolean;
   burstKey?: number;
   gear?: GearSettings;
+  equipment?: Equipment;
 }
 
 /* ============================================================================
@@ -24,14 +26,15 @@ export function AttachedDragonProps({
   wind,
   bouncing,
   gear = DEFAULT_GEAR,
+  equipment = {},
 }: DragonPropsInput) {
   const isRain = weather === "rain" || weather === "drizzle";
   const isStorm = weather === "storm";
   const isSnow = weather === "snow" || temp <= -4;
-  const isHot = mood === "hot" || (isDay && weather === "clear" && temp >= 26);
+  const isHot = isDay && (mood === "hot" || (weather === "clear" && temp >= 26));
   const showShades =
-    gearOn(gear, "shades") &&
-    isDay && (weather === "clear" || isHot) && !isRain && !isStorm && !isSnow;
+    gearOn(gear, "shades") && equipment.eyewear === "shades" &&
+    isDay && temp > 5 && weather === "clear" && !isRain && !isStorm && !isSnow;
   const showUmbrella = gearOn(gear, "umbrella") && (isRain || isStorm);
   const showLantern = gearOn(gear, "nightKit") && !isDay && !isStorm;
   const showFogBeam = gearOn(gear, "nightKit") && weather === "fog";
@@ -198,7 +201,7 @@ export function AttachedDragonProps({
       )}
 
       {/* STORM HORN SPARKS */}
-      {isStorm && (
+      {gearOn(gear, "dragonFx") && isStorm && (
         <div className="prop-storm-sparks" aria-hidden>
           <span className="zappy z1">⚡</span>
           <span className="zappy z2">✦</span>
@@ -258,7 +261,7 @@ export function AttachedDragonProps({
       )}
 
       {/* HOT WEATHER: MELTING POPSICLE + ANIME SWEAT DROP */}
-      {isHot && (
+      {gearOn(gear, "held") && isHot && (
         <>
           <div className="prop-popsicle" aria-hidden>
             <svg viewBox="0 0 16 26" shapeRendering="crispEdges">

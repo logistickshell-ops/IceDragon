@@ -17,12 +17,18 @@ import { usePwaInstall } from "./hooks/usePwaInstall";
 import WeatherDetails from "./components/WeatherDetails";
 import ShareActions from "./components/ShareActions";
 import { SNAP_HIDE } from "./lib/snapshot";
+import ProfilePanel from "./components/ProfilePanel";
+import WeatherAdvice from "./components/WeatherAdvice";
+import AchievementToast from "./components/AchievementToast";
+import GameIcon from "./components/GameIcon";
+import { useDragonProfile } from "./hooks/useDragonProfile";
+import { cityIdentity, cloudAvailable, equipmentFor, type WeatherContext } from "./data/journey";
+import { dragonSpeech, type WeatherAdvice as Advice } from "./data/advice";
 import {
   SCENE_PRESETS,
   STORAGE_KEY,
   dragonMood,
   formatHour,
-  pickPhrase,
   type ScenePreset,
 } from "./data/weather";
 import type { City, DragonMood, WeatherKind, WeatherSnapshot } from "./types";
@@ -80,10 +86,14 @@ export default function App() {
   const [err, setErr] = useState("");
   const [showScenes, setShowScenes] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [preset, setPreset] = useState<ScenePreset | null>(null);
   const [gear, setGear] = useState<GearSettings>(() => loadGearSettings());
   const view = useMemo(readViewMode, []);
   const rootRef = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
+  const controller = useRef<AbortController | null>(null);
+  const bounceTimer = useRef<number | undefined>(undefined);
   const pwa = usePwaInstall();
 
   const kind: WeatherKind = preset?.kind ?? weather?.kind ?? "clear";
@@ -91,29 +101,49 @@ export default function App() {
   const activeTemp = preset ? preset.temp : (weather?.temp ?? 18);
   const activeWind = preset ? preset.wind : (weather?.wind ?? 8);
   const activeLabel = preset ? preset.label : weather?.label ?? "Загрузка";
+  const isLive = phase === "ready" && !!weather && !!city && !preset && !view.widget;
+  const journey = useDragonProfile(isLive);
+  const context = useMemo<WeatherContext>(() => ({
+    kind, temp: activeTemp, wind: activeWind, isDay,
+    apparent: preset ? activeTemp - (activeWind > 18 ? 3 : 1) : weather?.apparent,
+    gusts: preset ? activeWind : weather?.gusts,
+    uvIndex: preset ? (isDay && kind === "clear" ? 4 : 0) : weather?.uvIndex,
+    popNow: preset ? null : weather?.popNow,
+    cityKey: city ? cityIdentity(city.lat, city.lon) : "demo",
+  }), [kind, activeTemp, activeWind, isDay, preset, weather, city]);
+  const equipment = useMemo(() => equipmentFor(journey.profile, !!preset), [journey.profile, preset]);
 
   const mood: DragonMood = useMemo(() => {
     if (!weather && !preset) return "happy";
     return dragonMood(kind, activeTemp, isDay);
   }, [weather, preset, kind, activeTemp, isDay]);
 
-  const load = useCallback(async (c: City) => {
+  const load = useCallback(async (c: City, scene: ScenePreset | null = null, quiet = false) => {
+    const id = ++request.current;
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
     setCity(c);
-    setPreset(null);
-    setPhase("loading");
-    setPhrase("Призываю магию...");
+    setPreset(scene);
+    if (!quiet) {
+      setWeather(null);
+      setPhase("loading");
+      setPhrase("Призываю магию...");
+    }
     try {
-      const snap = await fetchWeather(c.lat, c.lon);
+      const snap = await fetchWeather(c.lat, c.lon, abort.signal);
+      if (id !== request.current || abort.signal.aborted) return;
       setWeather(snap);
-      const m = dragonMood(snap.kind, snap.temp, snap.isDay);
-      setPhrase(pickPhrase(m, snap.kind, { isDay: snap.isDay, wind: snap.wind, temp: snap.temp }));
       setPhase("ready");
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(c));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(c)); } catch { /* Weather does not depend on storage. */ }
     } catch {
+      if (id !== request.current || abort.signal.aborted) return;
       setErr("Дракон не долетел до облаков. Нет сети?");
-      setPhase("error");
+      setPhase(scene ? "ready" : "error");
     }
   }, []);
+
+  useEffect(() => () => { controller.current?.abort(); clearTimeout(bounceTimer.current); }, []);
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -127,14 +157,10 @@ export default function App() {
     if (view.pick) {
       setPhase("search");
     } else if (saved) {
-      load(saved).then(() => {
-        if (matched) {
-          setPreset(matched);
-          setShowScenes(!view.widget);
-        }
-      });
+      load(saved, matched);
+      setShowScenes(!!matched && !view.widget);
     } else if (matched) {
-      setCity({ name: "Демо-сцена", lat: 55.7558, lon: 37.6173 });
+      setCity(null);
       setPreset(matched);
       setShowScenes(!view.widget);
       setPhase("ready");
@@ -149,39 +175,59 @@ export default function App() {
 
   useEffect(() => {
     if (phase !== "ready" && !preset) return;
+    setPhrase(dragonSpeech(context));
     const id = window.setInterval(() => {
-      setPhrase(pickPhrase(mood, kind, { isDay, wind: activeWind, temp: activeTemp }));
-    }, 5200);
+      setPhrase(dragonSpeech(context));
+    }, 8000);
     return () => window.clearInterval(id);
-  }, [phase, preset, mood, kind, isDay, activeWind]);
+  }, [phase, preset, context]);
 
   useEffect(() => {
-    if (phase !== "ready" || !city) return;
-    const id = window.setInterval(() => load(city), 10 * 60 * 1000);
+    if (isLive) journey.dispatch({ type: "observe", weather: context });
+  }, [isLive, context, journey.dispatch]);
+
+  useEffect(() => {
+    if (phase !== "ready" || !city || preset) return;
+    const id = window.setInterval(() => load(city, null, true), 10 * 60 * 1000);
     return () => window.clearInterval(id);
-  }, [phase, city, load]);
+  }, [phase, city, preset, load]);
 
   function tapDragon() {
     setBounce(true);
     setBurstKey((k) => k + 1);
-    setPhrase(pickPhrase(mood, kind, { isDay, wind: activeWind, temp: activeTemp }));
-    window.setTimeout(() => setBounce(false), 560);
+    setPhrase(preset ? "Юпь! В демо можно потренироваться." : "Юпь! Мне нравится, когда ты рядом.");
+    if (isLive) journey.dispatch({ type: "pat", weather: context });
+    clearTimeout(bounceTimer.current);
+    bounceTimer.current = window.setTimeout(() => setBounce(false), 560);
+  }
+
+  function catchCloud() {
+    setPhrase(preset ? "Поймано! Это тренировка, без награды." : "Поймали! Теперь у нас есть друг-тучка.");
+    setBurstKey(k => k + 1);
+    if (isLive) journey.dispatch({ type: "catch", weather: context });
+  }
+
+  function acceptAdvice(tip: Advice) {
+    setPhrase(tip.reply);
+    if (isLive) journey.dispatch({ type: "advice", weather: context, adviceId: tip.id });
+  }
+
+  function openProfile() {
+    setShowSettings(false);
+    setShowProfile(true);
+    journey.dismiss();
   }
 
   function selectPreset(next: ScenePreset | null) {
     setPreset(next);
     setBurstKey((k) => k + 1);
-    if (next) {
-      const m = dragonMood(next.kind, next.temp, next.isDay);
-      setPhrase(pickPhrase(m, next.kind, { isDay: next.isDay, wind: next.wind, temp: next.temp }));
-    } else if (weather) {
-      const m = dragonMood(weather.kind, weather.temp, weather.isDay);
-      setPhrase(pickPhrase(m, weather.kind, { isDay: weather.isDay, wind: weather.wind, temp: weather.temp }));
-    }
+    if (!next && !weather) { if (city) load(city); else setPhase("search"); }
   }
 
   function resetCity() {
-    localStorage.removeItem(STORAGE_KEY);
+    request.current += 1;
+    controller.current?.abort();
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* Keep profile and achievements intact. */ }
     setPreset(null);
     setShowScenes(false);
     setWeather(null);
@@ -241,15 +287,20 @@ export default function App() {
       <div className="pixel-grid" />
 
       {phase === "search" && <SearchScreen onSelect={(c) => load(c)} gear={gear} />}
+      {phase === "search" && !view.widget && <button className="search-profile-link" type="button" onClick={openProfile}><GameIcon name="profile" size={16} /> Профиль дракона</button>}
 
       {showSettings && (
         <SettingsPanel
           settings={gear}
           install={pwa}
+          onProfile={openProfile}
           onToggle={toggleGear}
           onClose={() => setShowSettings(false)}
         />
       )}
+
+      {showProfile && <ProfilePanel profile={journey.profile} weather={context} gear={gear} demo={!!preset} storageIssue={journey.storageIssue} onEvent={journey.dispatch} onClose={() => setShowProfile(false)} onSettings={() => { setShowProfile(false); setShowSettings(true); }} />}
+      {journey.notification && !view.widget && <AchievementToast key={journey.notification} id={journey.notification} onOpen={openProfile} onDismiss={journey.dismiss} />}
 
       {(phase === "loading" || phase === "ready" || phase === "error") && (
         <div className="widget-shell relative z-10 flex h-full w-full max-w-[460px] flex-col items-center justify-between overflow-y-auto px-5 py-5 sm:py-7">
@@ -270,7 +321,7 @@ export default function App() {
             <div className="top-bar">
               <div className="top-city" title={city?.name}>
                 <span className={`top-dot ${phase === "ready" ? "is-live" : ""}`} aria-hidden />
-                <h2 className="top-title">{city?.name ?? "..."}</h2>
+                <h2 className="top-title">{city?.name ?? (preset ? "Демо-сцена" : "...")}</h2>
                 {preset && (
                   <span className="top-tag" {...{ [SNAP_HIDE]: "" }}>
                     Демо
@@ -307,6 +358,10 @@ export default function App() {
                 >
                   ⚙️
                 </button>
+                <button type="button" className={`top-btn profile-trigger ${showProfile ? "is-active" : ""}`} onClick={openProfile} title="Профиль дракона и достижения" aria-label="Профиль дракона">
+                  <GameIcon name="profile" size={16} />
+                  {journey.notification && <span className="profile-new-dot" aria-hidden="true" />}
+                </button>
               </div>
             </div>
 
@@ -331,6 +386,7 @@ export default function App() {
                 ))}
               </div>
             )}
+            {preset && <p className="demo-caption" data-snap-hide="">Демо: примерка наград. Достижения и счётчики на паузе.</p>}
           </header>
           )}
 
@@ -348,6 +404,9 @@ export default function App() {
               bouncing={bounce}
               burstKey={burstKey}
               gear={gear}
+              equipment={equipment}
+              demo={!!preset}
+              catchCloud={!view.widget && phase === "ready" && cloudAvailable(kind) ? catchCloud : undefined}
               onClick={tapDragon}
             />
 
@@ -406,8 +465,13 @@ export default function App() {
             )}
 
             {phase === "ready" && weather && (
-              <WeatherDetails weather={weather} isDay={isDay} />
+              <>
+                <WeatherAdvice key={`${context.cityKey}-${kind}-${isDay}`} context={context} profile={journey.profile} demo={!!preset} onAccept={acceptAdvice} />
+                {preset && <p className="details-live-label">Ниже реальные данные Open-Meteo для города {city?.name}. Сцену они не имитируют.</p>}
+                <WeatherDetails weather={weather} isDay={weather.isDay} />
+              </>
             )}
+            {phase === "ready" && preset && !weather && <WeatherAdvice key={`${kind}-${isDay}`} context={context} profile={journey.profile} demo onAccept={acceptAdvice} />}
 
             {phase === "ready" && (
               <ShareActions
@@ -416,6 +480,7 @@ export default function App() {
                 tempText={`${temp}°C`}
                 label={activeLabel}
                 sceneId={preset?.id}
+                onSnapshotSaved={isLive ? () => journey.dispatch({ type: "photo", weather: context }) : undefined}
               />
             )}
           </footer>

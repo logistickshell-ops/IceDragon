@@ -17,6 +17,7 @@ interface Props {
   label: string;
   /** open demo scene, so the shared link shows the same picture */
   sceneId?: string;
+  onSnapshotSaved?: () => void;
 }
 
 interface Shot {
@@ -38,7 +39,7 @@ function buildShareUrl(city: City | null, sceneId?: string): string {
   return url.toString();
 }
 
-export default function ShareActions({ getRoot, city, tempText, label, sceneId }: Props) {
+export default function ShareActions({ getRoot, city, tempText, label, sceneId, onSnapshotSaved }: Props) {
   const [busy, setBusy] = useState<"share" | "snap" | null>(null);
   const [shot, setShot] = useState<Shot | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -83,6 +84,7 @@ export default function ShareActions({ getRoot, city, tempText, label, sceneId }
       const file = new File([blob], snapshotFileName(place), { type: "image/png" });
       downloadBlob(blob, file.name);
       setShot({ url: URL.createObjectURL(blob), file });
+      onSnapshotSaved?.();
       say("Снимок сохранён в «Загрузки»");
     } catch {
       say("Не получилось сделать снимок");
